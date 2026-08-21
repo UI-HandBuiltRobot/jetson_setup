@@ -9,9 +9,6 @@ WS_DIR=$(pwd)
 LOG_PATH="./log"
 USER=$(whoami)
 ROS_DISTRO="jazzy"
-JETSON_IP=$(ip route get 1.1.1.1 | grep -oP 'src \K\S+')
-PC_IP="182.123.12.0/20"
-
 
 # CREATE LOG FILE TO SAVE OUTPUT DATA
 echo "Creating Log File"
@@ -23,6 +20,37 @@ else
     exec > >(tee -a ./log/setup_script_output_$(date +%m%d%Y_%H%M%S).log) 2>&1
     sleep .1 # Sleep command for some reason stops the hanging caused by redirecting output
 fi
+
+
+# LOAD USER DATA FOR LATER USE
+while true; do
+    read -p "Enter the laptop's static IP address using the lookup table or find from the laptop directly ("ip route get 1.1.1.1 | grep -oP 'src \K\S+'" or "ip -4 a" and it would be wlan or similar): " LAPTOP_IP
+
+    if [[ "$LAPTOP_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+        break
+    fi
+
+    echo "Invalid IP address. Please try again."
+done
+# USED FOR UFW RULES
+echo "Laptop IP: $LAPTOP_IP"
+
+if ! ping -c 1 -W 1 "$LAPTOP_IP" &>/dev/null; then
+    echo "Warning: Could not reach $LAPTOP_IP"
+fi
+
+while true; do
+    read -p "Enter your team number: " TEAM_NUMBER
+
+    if [[ "$TEAM_NUMBER" =~ ^[0-9]+$ ]]; then
+        break
+    fi
+
+    echo "Invalid input. Please enter a number."
+done
+
+# USED FOR ROS_DOMAIN_ID
+TEAM_NUMBER=$((10#$TEAM_NUMBER))
 
 
 # UPDATE AND UPGRADE SYSTEM
@@ -78,11 +106,10 @@ sudo apt-get install python3-venv -y
 echo -e "Installing and Enabling Firewall"
 sudo apt-get install ufw -y
 sudo update-alternatives --set iptables /usr/sbin/iptables-legacy # Need to force back to legacy for ufw to work
-sudo update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy
-sudo ufw allow from "$PC_IP" to any port 22 proto tcp
-sudo ufw allow from "$PC_IP" to any port 3389 proto tcp
-sudo ufw allow from "$PC_IP" to any port 11811 proto udp
-sudo ufw allow from "$PC_IP" to any port 7400:7600 proto udp
+sudo update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy # Same for IP6 values
+sudo ufw allow from "$LAPTOP_IP" to any port 22 proto tcp # ssh
+sudo ufw allow from "$LAPTOP_IP" to any port 3389 proto tcp # rdp
+sudo ufw allow from "$LAPTOP_IP" proto udp # udp ROS2 unicast 
 sudo ufw --force enable
 
 # INSTALL ARDUINO IDE and VSCODE
@@ -114,10 +141,13 @@ sudo cp 99-xarm.rules /etc/udev/rules.d/99-xarm.rules
 sudo udevadm control --reload-rules # reload udev rules to apply changes
 
 # INJECT TO BASHRC
-echo -e "Injecting environment variables into ~./bashrc"
+echo -e "Injecting environment variables into ~/.bashrc"
 cat << EOF >> ~/.bashrc
+
+# ROS 2 configuration
 source /opt/ros/$ROS_DISTRO/setup.bash
-export ROS_DISCOVERY_SERVER="$JETSON_IP:11811"
+export ROS_DOMAIN_ID=$TEAM_NUMBER
+
 EOF
 
 # SETUP GITHUB
