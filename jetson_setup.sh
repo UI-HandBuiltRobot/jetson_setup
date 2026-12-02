@@ -124,27 +124,6 @@ sudo ufw allow from "$LAPTOP_IP" to any port 3389 proto tcp # rdp
 sudo ufw allow from "$LAPTOP_IP" proto udp # udp ROS2 unicast 
 sudo ufw --force enable
 
-# SNAP INSTALLS
-# The upgrade above can update snapd, which then restarts and refreshes itself in the
-# background. A snap install during that times out ("unable to contact snap store" /
-# "request canceled while waiting for connection"), so wait for snapd and retry.
-echo -e "Waiting for snapd to be ready"
-sudo snap wait system seed.loaded
-
-snap_install() {
-    local name="$1"
-    local attempt
-    for attempt in 1 2 3; do
-        if sudo snap install "$name"; then
-            return 0 # also succeeds if the snap is already installed
-        fi
-        echo "snap install $name failed (attempt $attempt of 3); retrying in 30 seconds"
-        sleep 30
-    done
-    echo "Could not install $name from the Snap store. Check the network, then rerun this script."
-    return 1 # set -e stops the script here
-}
-
 # INSTALL ARDUINO IDE and VSCODE
 echo -e "Installing IDE and VScode"
 
@@ -186,7 +165,22 @@ sudo apt-get install openssh-server -y
 # INSTALL ADDITIONAL APPLICATIONS
 echo -e "Installing Additional Applications"
 sudo apt-get install guvcview -y # install guvcview for testing and adjusting camera settings
-snap_install firefox # web browser (the Jetson image has none); needed for GitHub deploy keys
+
+# Web browser (the Jetson image has none); needed for GitHub deploy keys.
+# Snap does not work on the Jetson, so install Chrome from Google's .deb instead of Firefox.
+# The Jetson is ARM64, so this is the arm64 package (the amd64 one will not install).
+if dpkg -s google-chrome-stable &>/dev/null; then
+    echo -e "Chrome already installed. Skipping (it updates through apt from Google's repository)"
+else
+    CHROME_DEB="$WS_DIR/google-chrome-stable_current_arm64.deb"
+    sudo rm -f "$CHROME_DEB" # remove a partial download from an earlier run
+    wget -O "$CHROME_DEB" \
+      "https://dl.google.com/linux/direct/google-chrome-stable_current_arm64.deb"
+    sudo chown root:root "$CHROME_DEB" # apt reads local .deb files as its own user, so it needs read access
+    sudo chmod 644 "$CHROME_DEB"
+    sudo apt-get install -y "$CHROME_DEB" # installs the .deb together with its dependencies
+    sudo rm -f "$CHROME_DEB"
+fi
 
 
 # ADD UDEV RULES FOR HIWONDER ARM

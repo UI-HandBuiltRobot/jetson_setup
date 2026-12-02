@@ -60,8 +60,7 @@ the log file.
 ### IDEs and Applications
 - Arduino IDE 1.8.19 (the ARM64 tarball, downloaded by the script and installed to `/opt`)
 - VS Code (the newest ARM64 `.deb`, downloaded by the script)
-- Firefox (Snap); the Jetson image has no browser
-- Snap installs wait for `snapd` to be ready and retry up to 3 times (snapd may be restarting after the upgrade)
+- Google Chrome (the newest ARM64 `.deb`, downloaded by the script); the Jetson image has no browser and Snap does not work on it
 - `guvcview` for testing the camera
 
 ### Networking and Remote Access
